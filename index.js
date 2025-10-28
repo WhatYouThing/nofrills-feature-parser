@@ -1,0 +1,65 @@
+const baseUrl = "https://raw.githubusercontent.com/WhatYouThing/NoFrills/refs/heads/main";
+
+async function getFeatures() {
+    const req = await fetch(`${baseUrl}/src/main/java/nofrills/hud/clickgui/ClickGui.java`, {
+        method: "GET"
+    });
+    const body = await req.body.text();
+    const features = new Map();
+    let category = "";
+    for (const line of body.split("\n")) {
+        if (line.trim().startsWith("new Category(")) {
+            category = line.substring(line.indexOf("\"") + 1, line.lastIndexOf("\""));
+            continue;
+        }
+        if (line.trim().startsWith("new Module(")) {
+            const name = line.substring(line.indexOf("\"") + 1, line.indexOf("\"", line.indexOf("\"") + 1));
+            const start = line.indexOf(",", line.indexOf(",") + 1);
+            const description = line.substring(line.indexOf("\"", start) + 1, line.lastIndexOf("\"")).split("\\n").shift();
+            if (!features.has(category)) {
+                features.set(category, new Map());
+            }
+            features.get(category).set(name, description);
+        }
+    }
+    return features;
+}
+
+async function getCommands() {
+    const req = await fetch(`${baseUrl}/src/main/java/nofrills/commands/NoFrillsCommand.java`, {
+        method: "GET"
+    });
+    const body = await req.body.text();
+    const commands = new Map();
+    for (const line of body.split("\n")) {
+        if (line.trim().startsWith("new ModCommand(")) {
+            const name = line.substring(line.indexOf("\"") + 1, line.indexOf("\"", line.indexOf("\"") + 1));
+            const start = line.indexOf(",");
+            const description = line.substring(line.indexOf("\"", start) + 1, line.lastIndexOf("\", "));
+            commands.set(name, description);
+        }
+    }
+    return commands;
+}
+
+let output = "<details>\n<summary>Click to expand feature list</summary>";
+
+const features = await getFeatures();
+const commands = await getCommands();
+
+features.forEach((value, key) => {
+    output += `\n\n- **${key}**\n`;
+    value.forEach((value2, key2) => {
+        output += `\n    - **${key2}**: ${value2.replaceAll("\\\"", "\"")}`;
+    });
+});
+
+output += "\n\n</details>\n\n<details>\n<summary>Click to expand command list</summary>\n\n- **Mod Commands** (accessed under `/nofrills`, or `/nf` for short)";
+
+commands.forEach((value, key) => {
+    output += `\n    - **${key}**: ${value}`;
+});
+
+output += "\n- **Other Commands** (not under `/nofrills`)\n    - **/yeet**: Instantly closes Minecraft.\n\n</details>";
+
+await Bun.write(`${__dirname}/lists.txt`, output);
