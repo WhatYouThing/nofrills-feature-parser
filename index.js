@@ -47,24 +47,35 @@ async function getHudElements() {
         method: "GET"
     });
     const body = await req.body.text();
+    const lines = body.split("\n");
+    const names = new Set();
     const elements = new Map();
-    for (const line of body.split("\n")) {
+    for (const line of lines) {
         if (line.trim().startsWith("public static final ")) {
             const name = line.trim().replace("public static final ", "").split(" ").shift();
             if (name == "List<HudElement>") {
-                continue;
-            }
-            const elementReq = await fetch(`${baseUrl}/src/main/java/nofrills/hud/elements/${name}.java`, {
-                method: "GET"
-            });
-            const elementBody = await elementReq.body.text();
-            const descLine = elementBody.split("\n").find(elementLine => elementLine.includes("setDesc(\""));
-            if (descLine) {
-                const description = descLine.substring(descLine.indexOf("\"") + 1, descLine.lastIndexOf("\"")).split("\\n").shift();
-                elements.set(name, description);
+                for (const innerLine of lines.slice(lines.indexOf(line), lines.findIndex((v) => v.trim() == ");"))) {
+                    if (innerLine.trim().startsWith("new ")) {
+                        names.add(innerLine.replace("new ", "").replace("()", "").replace(",", "").trim());
+                    }
+                }
+                break;
             } else {
-                elements.set(name, "");
+                names.add(name);
             }
+        }
+    }
+    for (const name of names) {
+        const elementReq = await fetch(`${baseUrl}/src/main/java/nofrills/hud/elements/${name}.java`, {
+            method: "GET"
+        });
+        const elementBody = await elementReq.body.text();
+        const descLine = elementBody.split("\n").find(elementLine => elementLine.includes("setDesc(\""));
+        if (descLine) {
+            const description = descLine.substring(descLine.indexOf("\"") + 1, descLine.lastIndexOf("\"")).split("\\n").shift();
+            elements.set(name, description);
+        } else {
+            elements.set(name, "");
         }
     }
     return elements;
